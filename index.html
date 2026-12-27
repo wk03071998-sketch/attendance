@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام الحضور المتكامل</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,sans-serif; -webkit-tap-highlight-color:transparent; }
+  body { background:#f0f2f5; color:#1a1a1a; padding:15px; padding-bottom:90px; }
+  .container { max-width:750px; margin:0 auto; }
+  .header { background:linear-gradient(135deg,#1e3a8a,#3b82f6); color:#fff; padding:20px; border-radius:15px; text-align:center; margin-bottom:15px; position:relative; }
+  .header h1 { font-size:20px; margin-bottom:5px; }
+  .header .date { font-size:13px; opacity:.9; }
+  .clock { font-size:26px; font-weight:bold; margin-top:8px; }
+  .logout-btn { position:absolute; top:10px; left:10px; background:rgba(255,255,255,.2); color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:12px; cursor:pointer; width:auto; margin:0; }
+
+  .card { background:#fff; border-radius:15px; padding:18px; margin-bottom:15px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  .card h2 { font-size:16px; margin-bottom:12px; color:#1e3a8a; display:flex; align-items:center; gap:8px; }
+
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .stat { background:#f8fafc; border-radius:10px; padding:12px; text-align:center; }
+  .stat .num { font-size:22px; font-weight:bold; }
+  .stat .lbl { font-size:11px; color:#64748b; margin-top:4px; }
+  .stat.in .num { color:#16a34a; }
+  .stat.out .num { color:#dc2626; }
+  .stat.absent .num { color:#f59e0b; }
+
+  input, select { width:100%; padding:12px; border:2px solid #e2e8f0; border-radius:10px; font-size:15px; margin-bottom:10px; background:#fff; }
+  input:focus, select:focus { outline:none; border-color:#3b82f6; }
+
+  button { width:100%; padding:13px; border:none; border-radius:10px; font-size:15px; font-weight:bold; cursor:pointer; margin-bottom:10px; transition:.2s; }
+  button:active { transform:scale(.98); }
+  .btn-in { background:#16a34a; color:#fff; }
+  .btn-out { background:#dc2626; color:#fff; }
+  .btn-primary { background:#3b82f6; color:#fff; }
+  .btn-gray { background:#e2e8f0; color:#334155; }
+  .btn-sm { padding:7px 12px; font-size:12px; width:auto; margin:0; }
+  .btn-warn { background:#f59e0b; color:#fff; }
+  .btn-purple { background:#8b5cf6; color:#fff; }
+
+  .worker-row { display:flex; justify-content:space-between; align-items:center; padding:12px; border-bottom:1px solid #f1f5f9; gap:10px; }
+  .worker-row:last-child { border-bottom:none; }
+  .worker-info { flex:1; }
+  .worker-name { font-weight:bold; font-size:14px; }
+  .worker-time { font-size:11px; color:#64748b; margin-top:3px; }
+  .badge { padding:4px 10px; border-radius:20px; font-size:11px; font-weight:bold; white-space:nowrap; }
+  .badge.in { background:#dcfce7; color:#166534; }
+  .badge.out { background:#fee2e2; color:#991b1b; }
+  .badge.absent { background:#fef3c7; color:#92400e; }
+
+  .tabs { display:flex; gap:6px; margin-bottom:15px; overflow-x:auto; }
+  .tab { flex:1; min-width:70px; padding:10px 5px; text-align:center; background:#fff; border-radius:10px; cursor:pointer; font-size:12px; font-weight:bold; color:#64748b; }
+  .tab.active { background:#3b82f6; color:#fff; }
+
+  .hidden { display:none; }
+  .empty { text-align:center; padding:25px; color:#94a3b8; font-size:14px; }
+
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:15px; }
+  .modal-box { background:#fff; border-radius:15px; padding:20px; width:100%; max-width:420px; max-height:85vh; overflow-y:auto; }
+  .modal-box h3 { margin-bottom:15px; text-align:center; font-size:17px; }
+
+  .report-item { display:flex; justify-content:space-between; padding:10px; border-bottom:1px solid #f1f5f9; font-size:13px; }
+  .report-item:last-child { border:none; }
+
+  .action-btns { display:flex; gap:8px; }
+  .action-btns button { margin:0; }
+
+  .pin-display { font-size:32px; font-weight:bold; text-align:center; letter-spacing:8px; color:#1e3a8a; margin:15px 0; }
+
+  #qrReader { width:100%; border-radius:10px; }
+  .qr-box { display:flex; justify-content:center; padding:15px; background:#f8fafc; border-radius:10px; }
+
+  .salary-row { display:flex; justify-content:space-between; padding:12px; border-bottom:1px solid #f1f5f9; font-size:13px; }
+  .salary-total { font-weight:bold; color:#16a34a; }
+
+  .sync-info { background:#eff6ff; border-radius:10px; padding:10px; font-size:12px; color:#1e40af; margin-bottom:10px; }
+
+  @media print {
+    body { background:#fff; padding:0; }
+    .no-print { display:none !important; }
+    .card { box-shadow:none; border:1px solid #e2e8f0; page-break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="container" id="appContainer">
+
+  <!-- Login Screen -->
+  <div id="loginScreen" class="card" style="margin-top:50px;">
+    <h2 style="text-align:center; font-size:20px;">🔐 تسجيل دخول المسؤول</h2>
+    <div class="sync-info" style="margin-top:15px;">
+      <b>أول مرة؟</b> أدخل رمز PIN جديد (4 أرقام) لإنشائه. المرة القادمة استخدم نفس الرمز.
+    </div>
+    <input type="password" id="adminPin" placeholder="رمز PIN (4 أرقام)" maxlength="4" inputmode="numeric" style="text-align:center; font-size:24px; letter-spacing:10px;">
+    <button class="btn-primary" onclick="login()">دخول</button>
+    <div style="text-align:center; font-size:11px; color:#94a3b8; margin-top:10px;">
+      💡 رمز PIN للمسؤول فقط (وليس للعمال)
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="mainApp" class="hidden">
+
+    <div class="header">
+      <button class="logout-btn no-print" onclick="logout()">خروج</button>
+      <h1>🏢 نظام الحضور المتكامل</h1>
+      <div class="date" id="todayDate"></div>
+      <div class="clock" id="clock">00:00:00</div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs no-print">
+      <div class="tab active" onclick="switchTab('home', event)">الحضور</div>
+      <div class="tab" onclick="switchTab('workers', event)">العمال</div>
+      <div class="tab" onclick="switchTab('qr', event)">QR</div>
+      <div class="tab" onclick="switchTab('salary', event)">الرواتب</div>
+      <div class="tab" onclick="switchTab('report', event)">التقارير</div>
+      <div class="tab" onclick="switchTab('sync', event)">مزامنة</div>
+    </div>
+
+    <!-- ============ HOME ============ -->
+    <div id="tab-home">
+      <div class="card">
+        <h2>📊 إحصائيات اليوم</h2>
+        <div class="stats">
+          <div class="stat in"><div class="num" id="statIn">0</div><div class="lbl">حاضر</div></div>
+          <div class="stat out"><div class="num" id="statOut">0</div><div class="lbl">غادر</div></div>
+          <div class="stat absent"><div class="num" id="statAbsent">0</div><div class="lbl">لم يسجل</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>⚡ تسجيل سريع (بالاسم)</h2>
+        <select id="workerSelect">
+          <option value="">-- اختر العامل --</option>
+        </select>
+        <div class="action-btns">
+          <button class="btn-in" onclick="quickCheck('in')">🟢 دخول</button>
+          <button class="btn-out" onclick="quickCheck('out')">🔴 خروج</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🔐 تسجيل بالرمز السري (PIN)</h2>
+        <input type="password" id="pinInput" placeholder="أدخل رمز العامل" maxlength="4" inputmode="numeric" style="text-align:center; font-size:22px; letter-spacing:8px;">
+        <div class="action-btns">
+          <button class="btn-in" onclick="pinCheck('in')">🟢 دخول</button>
+          <button class="btn-out" onclick="pinCheck('out')">🔴 خروج</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>📋 سجل اليوم</h2>
+        <div id="todayList"><div class="empty">لا توجد تسجيلات بعد</div></div>
+      </div>
+    </div>
+
+    <!-- ============ WORKERS ============ -->
+    <div id="tab-workers" class="hidden">
+      <div class="card">
+        <h2>➕ إضافة عامل جديد</h2>
+        <input type="text" id="newWorkerName" placeholder="اسم العامل">
+        <input type="text" id="newWorkerPhone" placeholder="رقم الجوال (اختياري)">
+        <input type="password" id="newWorkerPin" placeholder="رمز PIN (4 أرقام) - اختياري" maxlength="4" inputmode="numeric">
+        <input type="number" id="newWorkerRate" placeholder="أجر الساعة (اختياري)" step="0.5">
+        <button class="btn-primary" onclick="addWorker()">إضافة العامل</button>
+      </div>
+
+      <div class="card">
+        <h2>👥 قائمة العمال</h2>
+        <div id="workersList"><div class="empty">لا يوجد عمال</div></div>
+      </div>
+    </div>
+
+    <!-- ============ QR ============ -->
+    <div id="tab-qr" class="hidden">
+      <div class="card">
+        <h2>📱 توليد QR Code لعامل</h2>
+        <select id="qrWorkerSelect">
+          <option value="">-- اختر العامل --</option>
+        </select>
+        <button class="btn-primary" onclick="generateWorkerQR()">توليد QR</button>
+        <div id="qrDisplay" class="qr-box hidden"></div>
+        <div id="qrLabel" style="text-align:center; margin-top:10px; font-weight:bold;"></div>
+      </div>
+
+      <div class="card">
+        <h2>📷 مسح QR للتسجيل</h2>
+        <button class="btn-purple" onclick="startQRScan()">بدء المسح بالكاميرا</button>
+        <button class="btn-gray" onclick="stopQRScan()">إيقاف المسح</button>
+        <video id="qrReader" class="hidden" autoplay playsinline></video>
+        <div id="qrResult" style="text-align:center; margin-top:10px; font-weight:bold; color:#16a34a;"></div>
+        <div class="sync-info" style="margin-top:10px;">
+          💡 يمكن طباعة QR كل عامل ولصقه على بطاقته، ثم مسحه للتسجيل الفوري
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SALARY ============ -->
+    <div id="tab-salary" class="hidden">
+      <div class="card">
+        <h2>💰 حساب الرواتب</h2>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <input type="date" id="salaryFrom" style="flex:1">
+          <input type="date" id="salaryTo" style="flex:1">
+        </div>
+        <button class="btn-primary" onclick="calculateSalaries()">حساب</button>
+        <div id="salaryResult"></div>
+      </div>
+    </div>
+
+    <!-- ============ REPORT ============ -->
+    <div id="tab-report" class="hidden">
+      <div class="card">
+        <h2>📅 اختيار التاريخ</h2>
+        <input type="date" id="reportDate" onchange="loadReport()">
+      </div>
+
+      <div class="card">
+        <h2>📈 تقرير اليوم</h2>
+        <div id="reportContent"><div class="empty">اختر تاريخاً</div></div>
+      </div>
+
+      <div class="card no-print">
+        <h2>🖨️ طباعة وتصدير</h2>
+        <button class="btn-primary" onclick="printReport()">🖨️ طباعة / PDF</button>
+        <button class="btn-primary" onclick="exportCSV()">📥 تصدير CSV (Excel)</button>
+        <button class="btn-gray" onclick="exportBackup()">💾 نسخة احتياطية كاملة</button>
+        <button class="btn-gray" onclick="document.getElementById('importFile').click()">📤 استيراد نسخة</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importBackup(event)">
+        <button class="btn-gray" style="color:#dc2626" onclick="clearAll()">🗑️ حذف كل البيانات</button>
+      </div>
+    </div>
+
+    <!-- ============ SYNC ============ -->
+    <div id="tab-sync" class="hidden">
+      <div class="card">
+        <h2>🌐 مزامنة بين الأجهزة</h2>
+        <div class="sync-info">
+          <b>كيف تعمل المزامنة؟</b><br>
+          • <b>تصدير:</b> ينشئ ملف صغير فيه كل البيانات<br>
+          • <b>استيراد:</b> يدمج البيانات من جهاز آخر<br>
+          • الطريقة: انسخ الملف عبر WhatsApp/USB بين الأجهزة
+        </div>
+        <button class="btn-primary" onclick="exportBackup()">📤 تصدير بيانات هذا الجهاز</button>
+        <button class="btn-purple" onclick="document.getElementById('syncImportFile').click()">📥 استيراد ودمج من جهاز آخر</button>
+        <input type="file" id="syncImportFile" accept=".json" style="display:none" onchange="importAndMerge(event)">
+        <hr style="margin:15px 0; border:none; border-top:1px solid #e2e8f0;">
+        <h2 style="font-size:15px;">📊 حالة قاعدة البيانات</h2>
+        <div id="dbStats" style="font-size:13px; color:#64748b; line-height:1.8;"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============ STORAGE ============
+let workers = JSON.parse(localStorage.getItem('att_workers') || '[]');
+let records = JSON.parse(localStorage.getItem('att_records') || '[]');
+let adminPin = localStorage.getItem('att_admin_pin') || '';
+let currentQRWorker = null;
+let qrScanner = null;
+
+function saveWorkers() { localStorage.setItem('att_workers', JSON.stringify(workers)); }
+function saveRecords() { localStorage.setItem('att_records', JSON.stringify(records)); }
+function today() { return new Date().toISOString().split('T')[0]; }
+
+// ============ LOGIN ============
+function login() {
+  const pin = document.getElementById('adminPin').value;
+  if (!/^\d{4}$/.test(pin)) { alert('⚠️ رمز PIN يجب أن يكون 4 أرقام'); return; }
+  if (!adminPin) {
+    adminPin = pin;
+    localStorage.setItem('att_admin_pin', pin);
+    alert('✅ تم إنشاء رمز PIN بنجاح\nاحفظ الرمز جيداً!');
+  } else {
+    if (pin !== adminPin) { alert('❌ رمز PIN خاطئ'); return; }
+  }
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('mainApp').classList.remove('hidden');
+  document.getElementById('adminPin').value = '';
+  renderHome();
+  renderWorkers();
+}
+
+function logout() {
+  if (!confirm('هل تريد تسجيل الخروج؟')) return;
+  document.getElementById('mainApp').classList.add('hidden');
+  document.getElementById('loginScreen').classList.remove('hidden');
+}
+
+// ============ CLOCK ============
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('ar-EG');
+  document.getElementById('todayDate').textContent = now.toLocaleDateString('ar-EG', {
+    weekday:'long', year:'numeric', month:'long', day:'numeric'
+  });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============ TABS ============
+function switchTab(tab, ev) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (ev && ev.target) ev.target.classList.add('active');
+  ['home','workers','qr','salary','report','sync'].forEach(t => {
+    document.getElementById('tab-'+t).classList.add('hidden');
+  });
+  document.getElementById('tab-'+tab).classList.remove('hidden');
+  if (tab === 'home') renderHome();
+  if (tab === 'workers') renderWorkers();
+  if (tab === 'qr') renderQRSelect();
+  if (tab === 'salary') initSalaryDates();
+  if (tab === 'report') { document.getElementById('reportDate').value = today(); loadReport(); }
+  if (tab === 'sync') renderDBStats();
+  if (tab !== 'qr') stopQRScan();
+}
+
+// ============ WORKERS ============
+function addWorker() {
+  const name = document.getElementById('newWorkerName').value.trim();
+  const phone = document.getElementById('newWorkerPhone').value.trim();
+  const pin = document.getElementById('newWorkerPin').value.trim();
+  const rate = parseFloat(document.getElementById('newWorkerRate').value) || 0;
+
+  if (!name) { alert('⚠️ يرجى إدخال اسم العامل'); return; }
+  if (workers.some(w => w.name === name)) { alert('⚠️ هذا العامل موجود بالفعل'); return; }
+  if (pin && !/^\d{4}$/.test(pin)) { alert('⚠️ رمز PIN يجب أن يكون 4 أرقام'); return; }
+  if (pin && workers.some(w => w.pin === pin)) { alert('⚠️ رمز PIN مستخدم لعامل آخر'); return; }
+
+  workers.push({ id: Date.now(), name, phone, pin, rate });
+  saveWorkers();
+  document.getElementById('newWorkerName').value = '';
+  document.getElementById('newWorkerPhone').value = '';
+  document.getElementById('newWorkerPin').value = '';
+  document.getElementById('newWorkerRate').value = '';
+  renderWorkers();
+  alert('✅ تم إضافة: ' + name);
+}
+
+function deleteWorker(id) {
+  if (!confirm('هل تريد حذف هذا العامل؟')) return;
+  workers = workers.filter(w => w.id !== id);
+  saveWorkers();
+  renderWorkers();
+}
+
+function editWorker(id) {
+  const w = workers.find(x => x.id === id);
+  if (!w) return;
+  const name = prompt('اسم العامل:', w.name);
+  if (name === null) return;
+  const phone = prompt('رقم الجوال:', w.phone || '');
+  if (phone === null) return;
+  const pin = prompt('رمز PIN (4 أرقام، فارغ للإلغاء):', w.pin || '');
+  if (pin === null) return;
+  const rate = prompt('أجر الساعة:', w.rate || 0);
+  if (rate === null) return;
+
+  if (!name.trim()) { alert('الاسم مطلوب'); return; }
+  if (pin && !/^\d{4}$/.test(pin)) { alert('PIN يجب أن يكون 4 أرقام'); return; }
+  w.name = name.trim();
+  w.phone = phone.trim();
+  w.pin = pin.trim();
+  w.rate = parseFloat(rate) || 0;
+  saveWorkers();
+  renderWorkers();
+  alert('✅ تم التعديل');
+}
+
+function renderWorkers() {
+  const list = document.getElementById('workersList');
+  if (workers.length === 0) {
+    list.innerHTML = '<div class="empty">لا يوجد عمال — أضف أول عامل</div>';
+    return;
+  }
+  list.innerHTML = workers.map(w => `
+    <div class="worker-row">
+      <div class="worker-info">
+        <div class="worker-name">👤 ${w.name}</div>
+        <div class="worker-time">
+          ${w.phone ? '📞 ' + w.phone : ''}
+          ${w.pin ? ' | 🔐 PIN' : ''}
+          ${w.rate ? ' | 💰 ' + w.rate : ''}
+        </div>
+      </div>
+      <div style="display:flex; gap:5px;">
+        <button class="btn-sm btn-primary" onclick="editWorker(${w.id})">تعديل</button>
+        <button class="btn-sm btn-out" onclick="deleteWorker(${w.id})">حذف</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ============ ATTENDANCE ============
+function getTodayRecord(workerId) {
+  return records.find(r => r.workerId === workerId && r.date === today());
+}
+
+function checkIn(workerId, source = 'name') {
+  const existing = getTodayRecord(workerId);
+  if (existing && existing.checkIn) {
+    alert('⚠️ هذا العامل سجل دخوله مسبقاً اليوم');
+    return;
+  }
+  const worker = workers.find(w => w.id === workerId);
+  if (!worker) return;
+  const rec = {
+    id: Date.now(),
+    workerId,
+    workerName: worker.name,
+    date: today(),
+    checkIn: new Date().toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}),
+    checkOut: null,
+    source
+  };
+  records.push(rec);
+  saveRecords();
+  alert(`✅ تم تسجيل دخول: ${worker.name}\n⏰ ${rec.checkIn}`);
+  renderHome();
+}
+
+function checkOut(workerId) {
+  const existing = getTodayRecord(workerId);
+  if (!existing || !existing.checkIn) {
+    alert('⚠️ يجب تسجيل الدخول أولاً');
+    return;
+  }
+  if (existing.checkOut) {
+    alert('⚠️ هذا العامل سجل خروجه مسبقاً اليوم');
+    return;
+  }
+  existing.checkOut = new Date().toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'});
+  saveRecords();
+  const worker = workers.find(w => w.id === workerId);
+  alert(`✅ تم تسجيل خروج: ${worker.name}\n⏰ ${existing.checkOut}`);
+  renderHome();
+}
+
+function quickCheck(type) {
+  const id = parseInt(document.getElementById('workerSelect').value);
+  if (!id) { alert('⚠️ اختر عامل أولاً'); return; }
+  if (type === 'in') checkIn(id);
+  else checkOut(id);
+}
+
+function pinCheck(type) {
+  const pin = document.getElementById('pinInput').value.trim();
+  if (!/^\d{4}$/.test(pin)) { alert('⚠️ أدخل رمز PIN صحيح (4 أرقام)'); return; }
+  const worker = workers.find(w => w.pin === pin);
+  if (!worker) { alert('❌ رمز PIN غير صحيح'); return; }
+  document.getElementById('pinInput').value = '';
+  if (type === 'in') checkIn(worker.id, 'pin');
+  else checkOut(worker.id);
+}
+
+// ============ HOME ============
+function renderHome() {
+  const sel = document.getElementById('workerSelect');
+  const currentVal = sel.value;
+  sel.innerHTML = '<option value="">-- اختر العامل --</option>' +
+    workers.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+  if (currentVal) sel.value = currentVal;
+
+  const todayRecs = records.filter(r => r.date === today());
+  const inCount = todayRecs.filter(r => r.checkIn && !r.checkOut).length;
+  const outCount = todayRecs.filter(r => r.checkOut).length;
+  const absentCount = Math.max(0, workers.length - todayRecs.length);
+
+  document.getElementById('statIn').textContent = inCount;
+  document.getElementById('statOut').textContent = outCount;
+  document.getElementById('statAbsent').textContent = absentCount;
+
+  const list = document.getElementById('todayList');
+  if (todayRecs.length === 0) {
+    list.innerHTML = '<div class="empty">لا توجد تسجيلات بعد</div>';
+  } else {
+    list.innerHTML = todayRecs.map(r => {
+      let badge = r.checkOut ? '<span class="badge out">غادر</span>' : '<span class="badge in">حاضر</span>';
+      return `
+        <div class="worker-row">
+          <div class="worker-info">
+            <div class="worker-name">👤 ${r.workerName}</div>
+            <div class="worker-time">
+              🟢 ${r.checkIn} ${r.checkOut ? '| 🔴 ' + r.checkOut : '| لم يغادر'}
+            </div>
+          </div>
+          ${badge}
+        </div>
+      `;
+    }).join('');
+  }
+}
+
+// ============ QR ============
+function renderQRSelect() {
+  const sel = document.getElementById('qrWorkerSelect');
+  sel.innerHTML = '<option value="">-- اختر العامل --</option>' +
+    workers.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+}
+
+function generateWorkerQR() {
+  const id = parseInt(document.getElementById('qrWorkerSelect').value);
+  if (!id) { alert('اختر عامل أولاً'); return; }
+  const worker = workers.find(w => w.id === id);
+  const box = document.getElementById('qrDisplay');
+  box.innerHTML = '';
+  box.classList.remove('hidden');
+  new QRCode(box, {
+    text: 'ATT_WORKER:' + worker.id,
+    width: 200,
+    height: 200,
+    colorDark: '#1e3a8a',
+    colorLight: '#ffffff'
+  });
+  document.getElementById('qrLabel').textContent = worker.name;
+}
+
+async function startQRScan() {
+  const video = document.getElementById('qrReader');
+  const result = document.getElementById('qrResult');
+  result.textContent = '';
+  video.classList.remove('hidden');
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' }
+    });
+    video.srcObject = stream;
+
+    // Try BarcodeDetector API (Chrome/Edge Android)
+    if ('BarcodeDetector' in window) {
+      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+      qrScanner = setInterval(async () => {
+        try {
+          const codes = await detector.detect(video);
+          if (codes.length > 0) {
+            handleQRResult(codes[0].rawValue);
+          }
+        } catch(e) {}
+      }, 500);
+      result.textContent = '📷 جاري المسح...';
+    } else {
+      result.textContent = '⚠️ متصفحك لا يدعم مسح QR. استخدم Chrome على Android أو أدخل PIN.';
+    }
+  } catch(e) {
+    alert('❌ لا يمكن الوصول للكاميرا. تأكد من الأذونات.');
+    video.classList.add('hidden');
+  }
+}
+
+function stopQRScan() {
+  const video = document.getElementById('qrReader');
+  if (qrScanner) { clearInterval(qrScanner); qrScanner = null; }
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+  video.classList.add('hidden');
+}
+
+function handleQRResult(text) {
+  if (!text.startsWith('ATT_WORKER:')) return;
+  const id = parseInt(text.replace('ATT_WORKER:', ''));
+  const worker = workers.find(w => w.id === id);
+  if (!worker) return;
+  stopQRScan();
+  const existing = getTodayRecord(id);
+  if (!existing || !existing.checkIn) {
+    if (confirm(`تسجيل دخول: ${worker.name}؟`)) {
+      checkIn(id, 'qr');
+      document.getElementById('qrResult').textContent = '✅ تم تسجيل دخول: ' + worker.name;
+    }
+  } else if (!existing.checkOut) {
+    if (confirm(`تسجيل خروج: ${worker.name}؟`)) {
+      checkOut(id);
+      document.getElementById('qrResult').textContent = '✅ تم تسجيل خروج: ' + worker.name;
+    }
+  } else {
+    alert(`${worker.name} سجل دخول وخروج اليوم بالفعل`);
+  }
+}
+
+// ============ SALARY ============
+function initSalaryDates() {
+  const from = document.getElementById('salaryFrom');
+  const to = document.getElementById('salaryTo');
+  if (!from.value) {
+    const d = new Date();
+    d.setDate(1);
+    from.value = d.toISOString().split('T')[0];
+  }
+  if (!to.value) to.value = today();
+}
+
+function calculateSalaries() {
+  const from = document.getElementById('salaryFrom').value;
+  const to = document.getElementById('salaryTo').value;
+  if (!from || !to) { alert('اختر التاريخين'); return; }
+
+  const result = document.getElementById('salaryResult');
+  if (workers.length === 0) {
+    result.innerHTML = '<div class="empty">لا يوجد عمال</div>';
+    return;
+  }
+
+  const stats = {};
+  records.forEach(r => {
+    if (r.date >= from && r.date <= to && r.checkIn && r.checkOut) {
+      const [h1,m1] = r.checkIn.split(':').map(Number);
+      const [h2,m2] = r.checkOut.split(':').map(Number);
+      const mins = (h2*60+m2) - (h1*60+m1);
+      if (mins > 0) {
+        if (!stats[r.workerId]) stats[r.workerId] = { hours: 0, days: 0 };
+        stats[r.workerId].hours += mins / 60;
+        stats[r.workerId].days += 1;
+      }
+    }
+  });
+
+  let totalAll = 0;
+  let html = '';
+  workers.forEach(w => {
+    const s = stats[w.id] || { hours: 0, days: 0 };
+    const hours = Math.round(s.hours * 10) / 10;
+    const salary = w.rate ? Math.round(hours * w.rate * 100) / 100 : 0;
+    totalAll += salary;
+    html += `
+      <div class="salary-row">
+        <div>
+          <b>${w.name}</b><br>
+          <small style="color:#64748b">📅 ${s.days} يوم | ⏱️ ${hours} ساعة${w.rate ? ' | 💰 ' + w.rate + '/س' : ''}</small>
+        </div>
+        <div style="text-align:left; font-weight:bold; color:${salary > 0 ? '#16a34a' : '#94a3b8'};">
+          ${salary > 0 ? salary + ' ₪' : '—'}
+        </div>
+      </div>
+    `;
+  });
+
+  html += `<div class="salary-row salary-total"><div>💰 المجموع الكلي</div><div>${Math.round(totalAll*100)/100} ₪</div></div>`;
+  result.innerHTML = html;
+}
+
+// ============ REPORT ============
+function loadReport() {
+  const date = document.getElementById('reportDate').value;
+  const content = document.getElementById('reportContent');
+  if (!date) { content.innerHTML = '<div class="empty">اختر تاريخاً</div>'; return; }
+
+  const dayRecs = records.filter(r => r.date === date);
+  if (dayRecs.length === 0) {
+    content.innerHTML = '<div class="empty">لا توجد تسجيلات في هذا اليوم</div>';
+    return;
+  }
+
+  content.innerHTML = `
+    <div style="margin-bottom:10px; color:#64748b; font-size:12px;">
+      📅 ${date} | إجمالي: ${dayRecs.length} من ${workers.length}
+    </div>
+    ${dayRecs.map(r => {
+      let duration = '';
+      if (r.checkIn && r.checkOut) {
+        const [h1,m1] = r.checkIn.split(':').map(Number);
+        const [h2,m2] = r.checkOut.split(':').map(Number);
+        const mins = (h2*60+m2) - (h1*60+m1);
+        if (mins > 0) {
+          const h = Math.floor(mins/60), m = mins%60;
+          duration = `${h}س ${m}د`;
+        }
+      }
+      return `
+        <div class="report-item">
+          <div>
+            <b>${r.workerName}</b><br>
+            <small style="color:#64748b">
+              🟢 ${r.checkIn} ${r.checkOut ? '| 🔴 ' + r.checkOut : '| لم يغادر'}
+            </small>
+          </div>
+          <div style="color:#3b82f6; font-weight:bold;">${duration}</div>
+        </div>
+      `;
+    }).join('')}
+  `;
+}
+
+function printReport() {
+  window.print();
+}
+
+// ============ EXPORT / IMPORT ============
+function exportCSV() {
+  if (records.length === 0) { alert('لا توجد بيانات'); return; }
+  let csv = 'التاريخ,اسم العامل,وقت الدخول,وقت الخروج,المصدر\n';
+  records.forEach(r => {
+    csv += `${r.date},${r.workerName},${r.checkIn || ''},${r.checkOut || ''},${r.source || ''}\n`;
+  });
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `حضور_${today()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportBackup() {
+  const data = { workers, records, exportDate: new Date().toISOString(), version: 2 };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `نسخة_احتياطية_${today()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.workers || !data.records) { alert('❌ ملف غير صالح'); return; }
+      if (!confirm('⚠️ سيتم استبدال البيانات الحالية بالكامل. متابعة؟')) return;
+      workers = data.workers;
+      records = data.records;
+      saveWorkers();
+      saveRecords();
+      alert('✅ تم الاستيراد بنجاح');
+      renderHome();
+      renderWorkers();
+    } catch(err) { alert('❌ خطأ في قراءة الملف'); }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function importAndMerge(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.workers || !data.records) { alert('❌ ملف غير صالح'); return; }
+
+      // Merge workers (by name to avoid duplicates)
+      let newWorkers = 0;
+      data.workers.forEach(nw => {
+        if (!workers.some(w => w.name === nw.name)) {
+          workers.push({ ...nw, id: Date.now() + Math.random() });
+          newWorkers++;
+        }
+      });
+
+      // Merge records (by date + workerName)
+      let newRecords = 0;
+      data.records.forEach(nr => {
+        const exists = records.some(r => r.date === nr.date && r.workerName === nr.workerName);
+        if (!exists) {
+          records.push({ ...nr, id: Date.now() + Math.random() });
+          newRecords++;
+        }
+      });
+
+      saveWorkers();
+      saveRecords();
+      alert(`✅ تم الدمج:\n• ${newWorkers} عامل جديد\n• ${newRecords} سجل جديد`);
+      renderHome();
+      renderWorkers();
+      renderDBStats();
+    } catch(err) { alert('❌ خطأ في الملف'); }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function clearAll() {
+  if (!confirm('⚠️ سيتم حذف كل العمال والسجلات نهائياً!')) return;
+  if (!confirm('❗ تأكيد نهائي: لا يمكن التراجع!')) return;
+  workers = [];
+  records = [];
+  saveWorkers();
+  saveRecords();
+  renderHome();
+  renderWorkers();
+  renderDBStats();
+  alert('🗑️ تم الحذف');
+}
+
+function renderDBStats() {
+  const totalHours = records.reduce((sum, r) => {
+    if (r.checkIn && r.checkOut) {
+      const [h1,m1] = r.checkIn.split(':').map(Number);
+      const [h2,m2] = r.checkOut.split(':').map(Number);
+      const mins = (h2*60+m2) - (h1*60+m1);
+      return sum + (mins > 0 ? mins/60 : 0);
+    }
+    return sum;
+  }, 0);
+
+  document.getElementById('dbStats').innerHTML = `
+    👥 عدد العمال: <b>${workers.length}</b><br>
+    📋 إجمالي السجلات: <b>${records.length}</b><br>
+    ⏱️ إجمالي الساعات: <b>${Math.round(totalHours*10)/10}</b><br>
+    💾 حجم البيانات: <b>${Math.round((JSON.stringify(workers).length + JSON.stringify(records).length) / 1024)} KB</b>
+  `;
+}
+
+// ============ INIT ============
+if (adminPin) {
+  // Show login screen (already visible)
+} else {
+  // First time - login screen will create PIN
+}
+</script>
+</body>
+</html>
